@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type Attempt } from "../lib/api";
 import { languageName } from "../lib/languages";
+import { CheckCircle2, Clock, Languages, ListChecks, Play } from "lucide-react";
 
 type ExamRow = {
   id: number;
@@ -36,11 +37,15 @@ export default function ExamListPage() {
           return (
             <li key={e.id} className="card">
               <h2 lang={e.language}>{e.title}</h2>
-              <p>
-                {e.question_count} questions · {e.duration_minutes} minutes · Questions in {languageName(e.language)}
-              </p>
-              {done && <p className="badge badge-ok">Submitted on {new Date(e.attempt!.submitted_at!).toLocaleString()}</p>}
+              <ul className="fact-list">
+                <li><ListChecks aria-hidden="true" /> {e.question_count} questions</li>
+                <li><Clock aria-hidden="true" /> {e.duration_minutes} minutes</li>
+                <li><Languages aria-hidden="true" /> {languageName(e.language)}</li>
+              </ul>
+              {done && <p className="badge badge-ok"><CheckCircle2 aria-hidden="true" /> Submitted on {new Date(e.attempt!.submitted_at!).toLocaleString()}</p>}
+              {inProgress && <p className="badge badge-warn">In progress</p>}
               <Link className="btn btn-primary btn-lg" to={`/exams/${e.id}`}>
+                <Play aria-hidden="true" />
                 {inProgress ? "Resume examination" : done ? "View submission / retake" : "Open examination"}
                 <span className="sr-only">: {e.title}</span>
               </Link>

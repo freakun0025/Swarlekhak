@@ -43,7 +43,8 @@ const ttsStub = () => {
   };
 };
 
-const browser = await chromium.launch();
+const proxy = process.env.E2E_PROXY ? { server: process.env.E2E_PROXY } : undefined;
+const browser = await chromium.launch({ proxy });
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 await ctx.addInitScript(ttsStub);
 const page = await ctx.newPage();
@@ -57,8 +58,13 @@ try {
   await step("Login as demo student", async () => {
     await page.goto(BASE);
     await shot("01-login");
-    await page.getByRole("button", { name: "Sign in as Demo student (English)" }).click();
+    await page.getByRole("button", { name: /Sign in as Demo student \(English\)/ }).click();
     await page.getByRole("heading", { name: /Welcome, Demo Student/ }).waitFor();
+    // First sign-in: "What helps you?" accessibility setup
+    await page.getByRole("checkbox", { name: /I have low vision/ }).waitFor();
+    await shot("01b-what-helps-you");
+    await page.getByRole("button", { name: "Continue with standard settings" }).click();
+    await page.getByRole("heading", { name: "How an exam works" }).waitFor();
   });
 
   await step("Open Quick Demo exam and hear instructions + question 1 on start", async () => {
@@ -75,7 +81,7 @@ try {
     const s = await spoken();
     assert.match(s, /Examination started/);
     assert.match(s, /Describe your favourite season/);
-    const focused = await page.evaluate(() => document.activeElement?.id);
+    const focused = await page.evaluate(() => document.activeElement?.id || `${document.activeElement?.tagName}.${document.activeElement?.className}:${document.activeElement?.textContent?.slice(0, 30)}`);
     assert.equal(focused, "answer-editor", "answer editor should be focused after start");
   });
 
@@ -186,7 +192,7 @@ try {
 
   await step("Examiner sees the submission with revision history", async () => {
     await page.getByRole("button", { name: "Sign out" }).click();
-    await page.getByRole("button", { name: "Sign in as Demo examiner" }).click();
+    await page.getByRole("button", { name: /Sign in as Demo examiner/ }).click();
     await page.getByRole("link", { name: "Manage exams" }).click();
     const row = page.getByRole("row", { name: /Quick Demo/ });
     await row.getByRole("button", { name: "View attempts" }).click();
@@ -201,7 +207,7 @@ try {
 
   await step("Hindi student: exam questions are read with a Hindi voice", async () => {
     await page.getByRole("button", { name: "Sign out" }).click();
-    await page.getByRole("button", { name: "Sign in as Demo student (Hindi)" }).click();
+    await page.getByRole("button", { name: /Sign in as Demo student \(Hindi\)/ }).click();
     await page.getByRole("link", { name: "Exam Mode" }).first().click();
     await page.getByRole("link", { name: /सामाजिक विज्ञान/ }).click();
     await clearSpoken();

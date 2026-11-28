@@ -11,15 +11,29 @@ const require = createRequire(import.meta.url);
 const BASE = process.env.BASE_URL || "http://localhost:8080";
 const requests = [];
 
+// Answers like the Claude Messages API, or like the Gemini API when MOCK_PROVIDER=gemini.
+const GEMINI = process.env.MOCK_PROVIDER === "gemini";
 const mock = http.createServer((req, res) => {
   let body = "";
   req.on("data", (c) => (body += c));
   req.on("end", () => {
     const json = JSON.parse(body || "{}");
+    res.setHeader("content-type", "application/json");
+    if (GEMINI && req.method === "GET" && /\/models(\?|$)/.test(req.url)) {
+      const names = ["gemini-2.5-flash", "gemini-3.8-flash", "gemini-3.9-flash-preview-11-2026", "gemini-3.8-flash-image", "gemini-3.8-flash-lite"];
+      return res.end(JSON.stringify({ models: names.map((n) => ({ name: `models/${n}`, supportedActions: ["generateContent"] })) }));
+    }
     requests.push({ url: req.url, headers: req.headers, json });
+    if (GEMINI) {
+      const last = json.contents?.at(-1);
+      const lastText = last?.parts?.find((p) => p.text)?.text;
+      return res.end(JSON.stringify({
+        candidates: [{ content: { role: "model", parts: [{ text: `MOCK REPLY to: ${String(lastText).slice(0, 60)}` }] }, finishReason: "STOP" }],
+        usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 10 },
+      }));
+    }
     const last = json.messages?.at(-1);
     const lastText = Array.isArray(last?.content) ? last.content.find((b) => b.type === "text")?.text : last?.content;
-    res.setHeader("content-type", "application/json");
     res.end(
       JSON.stringify({
         id: "msg_mock",
@@ -39,7 +53,7 @@ if (process.argv.includes("--mock-only")) {
   console.log("Mock Claude API on http://localhost:8097");
 } else {
   const { chromium } = require("playwright");
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(process.env.E2E_PROXY ? { proxy: { server: process.env.E2E_PROXY } } : {});
   const ctx = await browser.newContext();
   await ctx.addInitScript(() => {
     window.__spoken = [];
@@ -53,7 +67,8 @@ if (process.argv.includes("--mock-only")) {
   let failed = false;
   try {
     await page.goto(BASE);
-    await page.getByRole("button", { name: "Sign in as Demo student (Hindi)" }).click();
+    await page.getByRole("button", { name: /Sign in as Demo student \(Hindi\)/ }).click();
+    await page.getByRole("button", { name: "Continue with standard settings" }).click();
     await page.getByRole("link", { name: "Study Mode" }).first().click();
     await page.getByRole("heading", { name: "Study Mode" }).waitFor();
 
@@ -62,13 +77,18 @@ if (process.argv.includes("--mock-only")) {
     await page.keyboard.insertText("प्रकाश संश्लेषण क्या है? Explain simply.");
     await page.getByRole("button", { name: "Ask", exact: true }).click();
     await page.getByText(/MOCK REPLY to: प्रकाश संश्लेषण/).waitFor();
-    const r1 = requests.at(-1).json;
-    assert.equal(r1.model, "claude-opus-5-5");
-    assert.equal(r1.fallbacks, "default");
-    assert.match(r1.system, /Reply in Hindi \(hi-IN\)/);
+    const r1 = requests.at(-1);
+    if (GEMINI) {
+      assert.match(r1.url, /models\/gemini-3\.8-flash:generateContent/, "newest stable flash model chosen");
+      assert.match(JSON.stringify(r1.json.systemInstruction), /Reply in Hindi \(hi-IN\)/);
+    } else {
+      assert.equal(r1.json.model, "claude-opus-5-5");
+      assert.equal(r1.json.fallbacks, "default");
+      assert.match(r1.json.system, /Reply in Hindi \(hi-IN\)/);
+    }
     const spoken = await page.evaluate(() => window.__spoken);
     assert.ok(spoken.some((s) => /MOCK REPLY/.test(s.text) && s.lang === "hi-IN"), "reply read aloud in Hindi");
-    console.log("PASS ask question → reply shown and read aloud in hi-IN; request uses claude-opus-5-5 + fallbacks");
+    console.log("PASS ask question → reply shown and read aloud in hi-IN; request shape correct for " + (GEMINI ? "Gemini" : "Claude"));
 
     // 2. Upload a PDF and summarise it
     const pdf = fs.readFileSync(new URL("./fixtures/sample.pdf", import.meta.url));
@@ -77,9 +97,15 @@ if (process.argv.includes("--mock-only")) {
     await page.getByRole("button", { name: "Summarise" }).click();
     await page.getByText(/MOCK REPLY to: Summarise the attached/).waitFor();
     const r2 = requests.at(-1).json;
-    const doc = r2.messages[0].content.find((b) => b.type === "document");
-    assert.equal(doc.source.media_type, "application/pdf");
-    assert.ok(doc.source.data.length > 100);
+    if (GEMINI) {
+      const part = r2.contents[0].parts.find((p) => p.inlineData);
+      assert.equal(part.inlineData.mimeType, "application/pdf");
+      assert.ok(part.inlineData.data.length > 100);
+    } else {
+      const doc = r2.messages[0].content.find((b) => b.type === "document");
+      assert.equal(doc.source.media_type, "application/pdf");
+      assert.ok(doc.source.data.length > 100);
+    }
     console.log("PASS PDF upload → sent as a document block → summary reply shown");
 
     // 3. Image description action
@@ -89,7 +115,8 @@ if (process.argv.includes("--mock-only")) {
     await page.getByRole("button", { name: /Describe the diagram/ }).click();
     await page.waitForFunction(() => document.querySelectorAll(".bubble.assistant").length >= 3);
     const r3 = requests.at(-1).json;
-    assert.ok(r3.messages[0].content.some((b) => b.type === "image"));
+    if (GEMINI) assert.ok(r3.contents[0].parts.some((p) => p.inlineData?.mimeType === "image/png"));
+    else assert.ok(r3.messages[0].content.some((b) => b.type === "image"));
     console.log("PASS image upload → 'Describe the diagram' sends an image block");
 
     // 4. Rejected file type

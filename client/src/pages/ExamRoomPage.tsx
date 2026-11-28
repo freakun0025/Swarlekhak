@@ -8,6 +8,10 @@ import { COMMAND_HELP, parseCommand, type CommandId } from "../lib/commands";
 import { languageName, LANGUAGES } from "../lib/languages";
 import { lastSentenceRange, listenOnce, recognitionSupported, splitSentences, stopSpeaking } from "../lib/speech";
 import CommandBar, { type CommandBarHandle } from "../components/CommandBar";
+import {
+  ArrowRight, Check, CheckCircle2, ChevronLeft, ChevronRight, Circle, CircleAlert, Clock, Ear, Eraser, HelpCircle,
+  Languages, ListChecks, Mic, PenLine, Play, Replace, Save, ScrollText, Send, Undo2, Volume2, type LucideIcon,
+} from "lucide-react";
 
 type ExamInfo = Exam & { question_count: number };
 type SaveState = { saving: boolean; savedAt: string | null; error: string | null };
@@ -407,7 +411,6 @@ export default function ExamRoomPage() {
         ui("The answer box is focused. Dictate your answer with Wispr Flow."),
       ];
       say(parts, { force: true });
-      requestAnimationFrame(() => textareaRef.current?.focus());
     } catch (e) {
       say([ui((e as Error).message)], { force: true });
     } finally {
@@ -576,6 +579,17 @@ export default function ExamRoomPage() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  // Keep the answer box focused (ready for Wispr Flow) when an exam starts or the question changes.
+  const activeAttemptId = active ? attempt?.id : undefined;
+  useEffect(() => {
+    if (!activeAttemptId) return;
+    const id = window.setTimeout(() => {
+      const ta = textareaRef.current;
+      if (ta && document.activeElement !== ta && !document.querySelector(".modal")) ta.focus();
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, [activeAttemptId, index]);
+
   // flush saves when leaving the page
   useEffect(() => () => void flushAll(), [flushAll]);
 
@@ -593,32 +607,34 @@ export default function ExamRoomPage() {
       <section className="narrow">
         <h1 lang={exam.language}>{exam.title}</h1>
         <div className="card">
-          <h2>Instructions</h2>
+          <h2 className="section-title"><span className="icon-badge" aria-hidden="true"><ScrollText /></span>Instructions</h2>
           <p lang={exam.language} className="question-text">{exam.instructions}</p>
-          <p>
-            {info?.question_count} questions · {exam.duration_minutes} minutes · Questions are read in {languageName(exam.language)}.
-          </p>
-          <button className="btn btn-secondary" onClick={() => say([[exam.instructions, exam.language]], { force: true })}>
-            🔊 Listen to instructions
+          <ul className="fact-list">
+            <li><ListChecks aria-hidden="true" /> {info?.question_count} questions</li>
+            <li><Clock aria-hidden="true" /> {exam.duration_minutes} minutes</li>
+            <li><Languages aria-hidden="true" /> Questions read in {languageName(exam.language)}</li>
+          </ul>
+          <button className="btn btn-secondary btn-lg" onClick={() => say([[exam.instructions, exam.language]], { force: true })}>
+            <Volume2 aria-hidden="true" /> Listen to instructions
           </button>
         </div>
         <div className="card">
+          <h2 className="section-title"><span className="icon-badge" aria-hidden="true"><Mic /></span>Before you start</h2>
           <label htmlFor="answer-lang">I will answer in</label>
-          <select id="answer-lang" value={answerLang} onChange={(e) => setAnswerLang(e.target.value)}>
+          <select id="answer-lang" value={answerLang} onChange={(e) => setAnswerLang(e.target.value)} aria-describedby="answer-lang-hint">
             {LANGUAGES.map((l) => (
               <option key={l.code} value={l.code}>{l.name}</option>
             ))}
           </select>
-          <p className="hint">
-            Used to read your answer back to you. Your answer is stored exactly as you dictate it and is never translated.
-            You can mix languages; the reading voice will be the one chosen here.
+          <p className="hint" id="answer-lang-hint">
+            This voice reads your answer back to you. Your answer is saved exactly as you say it and is never translated. Mixing languages is fine.
           </p>
           <div className="callout">
-            <strong>Before you start:</strong> make sure Wispr Flow is running. When the exam starts, the answer box is focused —
-            press your Wispr Flow dictation shortcut and speak. <Link to="/wispr">Wispr Flow setup guide</Link>
+            Make sure <strong>Wispr Flow</strong> is running. When the exam starts, the answer box is ready: press your Wispr Flow
+            shortcut and speak. <Link to="/wispr">How to set up Wispr Flow</Link>
           </div>
           <button className="btn btn-primary btn-xl" onClick={start} disabled={starting}>
-            {starting ? "Starting…" : "▶ Start examination"}
+            <Play aria-hidden="true" /> {starting ? "Starting…" : "Start examination"}
           </button>
         </div>
         {commandBar}
@@ -632,11 +648,12 @@ export default function ExamRoomPage() {
         <h1>Examination submitted</h1>
         <div className="card">
           <p className="badge badge-ok">
+            <CheckCircle2 aria-hidden="true" />
             {exam.title} — submitted at {new Date(attempt.submitted_at!).toLocaleString()}
             {attempt.submit_reason === "time_expired" ? " (time ran out)" : ""}
           </p>
           <button
-            className="btn btn-secondary"
+            className="btn btn-primary btn-lg"
             onClick={() =>
               say(
                 questions.flatMap((qq, i): Part[] => {
@@ -648,26 +665,27 @@ export default function ExamRoomPage() {
               )
             }
           >
-            🔊 Listen to my submitted answers
+            <Volume2 aria-hidden="true" /> Listen to my submitted answers
           </button>
         </div>
         <ol className="receipt">
-          {questions.map((qq) => {
+          {questions.map((qq, i) => {
             const a = answers[qq.id];
             return (
               <li key={qq.id} className="card">
-                <p lang={qLang} className="question-text">{qq.text}</p>
+                <h2>Question {i + 1}</h2>
+                <p lang={qLang}>{qq.text}</p>
                 <p className="answer-final" lang={aLang}>{a?.text?.trim() ? a.text : <em>No answer</em>}</p>
                 <p className={a?.status === "confirmed" ? "badge badge-ok" : "badge badge-warn"}>
-                  {a?.status === "confirmed" && a.confirmed_at ? `Confirmed at ${clock(a.confirmed_at)}` : "Not confirmed"}
+                  {a?.status === "confirmed" && a.confirmed_at ? <><CheckCircle2 aria-hidden="true" /> Confirmed at {clock(a.confirmed_at)}</> : <><CircleAlert aria-hidden="true" /> Not confirmed</>}
                 </p>
               </li>
             );
           })}
         </ol>
         <div className="button-row">
-          <Link className="btn btn-primary" to="/exams">Back to examinations</Link>
-          <button className="btn btn-secondary" onClick={() => setDetail(null)}>Start a new attempt</button>
+          <Link className="btn btn-primary btn-lg" to="/exams">Back to examinations</Link>
+          <button className="btn btn-secondary btn-lg" onClick={() => setDetail(null)}>Start a new attempt</button>
         </div>
       </section>
     );
@@ -679,14 +697,31 @@ export default function ExamRoomPage() {
   const changedSinceConfirm = ans?.confirmed_text != null && ans.confirmed_text !== text;
   const ss = q ? saveState[q.id] : undefined;
   const lowTime = remaining < 5 * 60_000;
+  const isLast = index >= questions.length - 1;
+
+  // Which step of Listen → Speak → Check → Confirm the student is on, and what to do next.
+  const stepIndex = isConfirmed ? 4 : text.trim() ? 2 : 1;
+  const STEPS: Array<[string, LucideIcon]> = [["Listen", Ear], ["Speak", Mic], ["Check", Volume2], ["Confirm", CheckCircle2]];
+  const nextHint = isConfirmed
+    ? isLast
+      ? "All done here. Review other questions, or submit the examination."
+      : "Answer saved. Go to the next question."
+    : changedSinceConfirm
+      ? "You changed this answer. Listen to it, then confirm again."
+      : text.trim()
+        ? "Listen to your answer. Fix anything, then confirm it."
+        : "Press your Wispr Flow shortcut and speak your answer.";
 
   return (
     <section className="exam-room">
-      <div className="exam-top">
+      <div className="exam-bar">
         <h1 lang={qLang}>{exam.title}</h1>
-        <button className={`timer ${lowTime ? "timer-low" : ""}`} onClick={() => runCommand("time_left")} aria-label={`Time left: ${spokenTime(remaining)}. Press to hear it.`}>
-          ⏱ {fmtTime(remaining)}
-        </button>
+        <div className="exam-meta">
+          <span className="progress-pill"><CheckCircle2 aria-hidden="true" /> {summary.confirmed.length} of {questions.length} confirmed</span>
+          <button className={`timer ${lowTime ? "timer-low" : ""}`} onClick={() => runCommand("time_left")} aria-label={`Time left: ${spokenTime(remaining)}. Press to hear it.`}>
+            <Clock aria-hidden="true" /> {fmtTime(remaining)}
+          </button>
+        </div>
       </div>
 
       <nav aria-label="Questions" className="q-nav">
@@ -694,12 +729,13 @@ export default function ExamRoomPage() {
           {questions.map((qq, i) => {
             const t = texts[qq.id] ?? "";
             const a = answers[qq.id];
-            const st = !t.trim() ? "not answered" : a?.status === "confirmed" && a.confirmed_text === t ? "confirmed" : "draft, not confirmed";
+            const st = !t.trim() ? "not answered" : a?.status === "confirmed" && a.confirmed_text === t ? "confirmed" : "draft";
+            const Icon = st === "confirmed" ? Check : st === "draft" ? PenLine : Circle;
             return (
               <li key={qq.id}>
-                <button className={`q-chip q-${st.split(",")[0].replace(" ", "-")}`} aria-current={i === index ? "step" : undefined} onClick={() => goTo(i)}>
-                  Q{i + 1} <span className="q-chip-state">{st === "confirmed" ? "✓" : st.startsWith("draft") ? "✎" : "○"}</span>
-                  <span className="sr-only">, {st}</span>
+                <button className={`q-chip q-${st.replace(" ", "-")}`} aria-current={i === index ? "step" : undefined} onClick={() => goTo(i)}>
+                  Q{i + 1} <Icon aria-hidden="true" />
+                  <span className="sr-only">, {st === "draft" ? "draft, not confirmed" : st}</span>
                 </button>
               </li>
             );
@@ -708,127 +744,166 @@ export default function ExamRoomPage() {
       </nav>
 
       {q && (
-        <div className="card question-card">
-          <h2>
-            Question {index + 1} of {questions.length} <span className="marks">({q.marks} mark{q.marks === 1 ? "" : "s"})</span>
-          </h2>
-          <p className="question-text" lang={qLang}>{q.text}</p>
-          <button className="btn btn-secondary" onClick={() => runCommand("repeat_question")}>🔊 Repeat question <kbd>Alt+Q</kbd></button>
-        </div>
-      )}
+        <>
+          <ol className="steps" aria-label="Steps for this answer">
+            {STEPS.map(([label, Icon], i) => (
+              <li key={label} className={i < stepIndex ? "done" : i === stepIndex ? "current" : ""} aria-current={i === stepIndex ? "step" : undefined}>
+                <Icon aria-hidden="true" /> {label}
+                {i < stepIndex && <span className="sr-only"> (done)</span>}
+              </li>
+            ))}
+          </ol>
+          <p className="next-hint" role="note"><ArrowRight aria-hidden="true" /> {nextHint}</p>
 
-      {q && (
-        <div className="card answer-card">
-          <label htmlFor="answer-editor" className="answer-label">
-            Your answer to question {index + 1}
-          </label>
-          <p id="answer-help" className="hint">
-            Click here or press <kbd>Alt+W</kbd>, then dictate with Wispr Flow. Your words are saved exactly as written — nothing is corrected or rewritten.
-          </p>
-          <textarea
-            id="answer-editor"
-            ref={textareaRef}
-            lang={aLang}
-            value={text}
-            onChange={onTextareaChange}
-            onBlur={() => q && saveTimers.current[q.id] && flushSave(q.id)}
-            spellCheck={false}
-            autoCorrect="off"
-            autoCapitalize="off"
-            autoComplete="off"
-            data-gramm="false"
-            data-gramm_editor="false"
-            data-enable-grammarly="false"
-            aria-describedby="answer-help answer-status"
-            rows={9}
-          />
-          <p id="answer-status" className={`save-status ${isConfirmed ? "ok" : changedSinceConfirm ? "warn" : ""}`} aria-live="polite">
-            {ss?.error
-              ? `⚠ Not saved: ${ss.error}`
-              : ss?.saving
-                ? "Saving…"
-                : isConfirmed
-                  ? `✓ Confirmed and saved at ${clock(ans!.confirmed_at!)}`
-                  : changedSinceConfirm
-                    ? "✎ Changed since you confirmed — draft saved. Confirm again to make it final."
-                    : text.trim()
-                      ? `✎ Draft saved${ss?.savedAt || ans?.updated_at ? ` at ${clock((ss?.savedAt ?? ans?.updated_at)!)}` : ""} — not confirmed yet`
-                      : "No answer yet"}
-          </p>
-
-          {dictating && <p className="interim">🎤 Listening (browser fallback)… {interim}</p>}
-          {unclear && (
-            <div className="callout warn" role="alert">
-              <p>
-                I’m not sure I heard you correctly ({Math.round(unclear.confidence * 100)}% confidence). I heard: “<span lang={aLang}>{unclear.transcript}</span>”
-              </p>
-              <div className="button-row">
-                <button className="btn btn-primary" onClick={() => { insertAtSelection(unclear.transcript, "browser_speech"); setUnclear(null); }}>Insert anyway</button>
-                <button className="btn btn-secondary" onClick={() => { setUnclear(null); browserDictate(); }}>Try again</button>
-                <button className="btn btn-secondary" onClick={() => setUnclear(null)}>Discard</button>
-              </div>
+          <div className="card question-card">
+            <div className="question-head">
+              <h2>Question {index + 1} of {questions.length}</h2>
+              <span className="marks">{q.marks} mark{q.marks === 1 ? "" : "s"}</span>
             </div>
-          )}
-
-          <div className="button-grid">
-            <button className="btn btn-secondary" onClick={readAnswer}>🔊 Read my answer <kbd>Alt+A</kbd></button>
-            <button className="btn btn-secondary" onClick={readLastSentence}>🔊 Read last sentence <kbd>Alt+R</kbd></button>
-            <button className="btn btn-secondary" onClick={selectLastSentence}>✎ Change last sentence <kbd>Alt+L</kbd></button>
-            <button className="btn btn-secondary" onClick={deleteLastSentence}>⌫ Delete last sentence <kbd>Alt+X</kbd></button>
-            <button className="btn btn-secondary" onClick={undo}>↶ Undo <kbd>Alt+U</kbd></button>
-            <button className={`btn ${dictating ? "btn-danger" : "btn-secondary"}`} onClick={browserDictate} aria-pressed={dictating}>
-              {dictating ? "● Stop browser dictation" : "🎤 Browser dictation (fallback)"} <kbd>Alt+D</kbd>
+            <p className="question-text" lang={qLang}>{q.text}</p>
+            <button className="btn btn-secondary" onClick={() => runCommand("repeat_question")}>
+              <Volume2 aria-hidden="true" /> Repeat question <kbd>Alt+Q</kbd>
             </button>
           </div>
-          <button className="btn btn-confirm btn-xl" onClick={confirmAnswer} disabled={!text.trim()}>
-            ✓ Confirm answer <kbd>Alt+C</kbd>
-          </button>
-        </div>
+
+          <div className="card answer-card">
+            <label htmlFor="answer-editor" className="answer-label">Your answer to question {index + 1}</label>
+            <p id="answer-help" className="hint">
+              Dictate with Wispr Flow, or type. Your words are saved exactly as written — nothing is corrected or rewritten.
+              <span className="shortcut"> Press <kbd>Alt+W</kbd> to come back here.</span>
+            </p>
+            <textarea
+              id="answer-editor"
+              ref={textareaRef}
+              lang={aLang}
+              value={text}
+              onChange={onTextareaChange}
+              onBlur={() => q && saveTimers.current[q.id] && flushSave(q.id)}
+              spellCheck={false}
+              autoCorrect="off"
+              autoCapitalize="off"
+              autoComplete="off"
+              data-gramm="false"
+              data-gramm_editor="false"
+              data-enable-grammarly="false"
+              aria-describedby="answer-help answer-status"
+              rows={7}
+            />
+            <p id="answer-status" className={`save-status ${ss?.error ? "err" : isConfirmed ? "ok" : changedSinceConfirm || text.trim() ? "warn" : ""}`} aria-live="polite">
+              {ss?.error ? (
+                <><CircleAlert aria-hidden="true" /> Not saved: {ss.error}</>
+              ) : ss?.saving ? (
+                <><Save aria-hidden="true" /> Saving…</>
+              ) : isConfirmed ? (
+                <><CheckCircle2 aria-hidden="true" /> Confirmed and saved at {clock(ans!.confirmed_at!)}</>
+              ) : changedSinceConfirm ? (
+                <><PenLine aria-hidden="true" /> Changed since you confirmed — draft saved. Confirm again to make it final.</>
+              ) : text.trim() ? (
+                <><PenLine aria-hidden="true" /> Draft saved{ss?.savedAt || ans?.updated_at ? ` at ${clock((ss?.savedAt ?? ans?.updated_at)!)}` : ""} — not confirmed yet</>
+              ) : (
+                <><Circle aria-hidden="true" /> No answer yet</>
+              )}
+            </p>
+            <SentenceCount text={text} />
+
+            {dictating && <p className="interim"><Mic aria-hidden="true" /> Listening (browser dictation)… {interim}</p>}
+            {unclear && (
+              <div className="callout warn" role="alert">
+                <p>
+                  I’m not sure I heard you correctly ({Math.round(unclear.confidence * 100)}% sure). I heard: “<span lang={aLang}>{unclear.transcript}</span>”
+                </p>
+                <div className="button-row">
+                  <button className="btn btn-primary" onClick={() => { insertAtSelection(unclear.transcript, "browser_speech"); setUnclear(null); }}>Insert anyway</button>
+                  <button className="btn btn-secondary" onClick={() => { setUnclear(null); browserDictate(); }}>Try again</button>
+                  <button className="btn btn-secondary" onClick={() => setUnclear(null)}>Discard</button>
+                </div>
+              </div>
+            )}
+
+            <div className="primary-actions">
+              <button className="btn btn-secondary" onClick={readAnswer}>
+                <Volume2 aria-hidden="true" /> Hear my answer <kbd>Alt+A</kbd>
+              </button>
+              <button className="btn btn-confirm" onClick={confirmAnswer} disabled={!text.trim()}>
+                <CheckCircle2 aria-hidden="true" /> Confirm answer <kbd>Alt+C</kbd>
+              </button>
+            </div>
+
+            <fieldset className="fix-tools">
+              <legend>Fix my answer</legend>
+              <div className="tool-grid">
+                <button className="btn btn-secondary" onClick={readLastSentence}><Volume2 aria-hidden="true" /> Hear last sentence <kbd>Alt+R</kbd></button>
+                <button className="btn btn-secondary" onClick={selectLastSentence}><Replace aria-hidden="true" /> Change last sentence <kbd>Alt+L</kbd></button>
+                <button className="btn btn-secondary" onClick={deleteLastSentence}><Eraser aria-hidden="true" /> Delete last sentence <kbd>Alt+X</kbd></button>
+                <button className="btn btn-secondary" onClick={undo}><Undo2 aria-hidden="true" /> Undo <kbd>Alt+U</kbd></button>
+              </div>
+            </fieldset>
+
+            <details>
+              <summary><Mic aria-hidden="true" /> No Wispr Flow? Use browser dictation</summary>
+              <p className="hint">Uses your browser’s built-in speech recognition (best in Chrome or Edge). This is a fallback, not Wispr Flow. If the browser is unsure what it heard, you will be asked to check.</p>
+              <button className={`btn ${dictating ? "btn-danger" : "btn-secondary"}`} onClick={browserDictate} aria-pressed={dictating}>
+                <Mic aria-hidden="true" /> {dictating ? "Stop browser dictation" : "Browser dictation"} <kbd>Alt+D</kbd>
+              </button>
+            </details>
+          </div>
+        </>
       )}
 
-      <div className="button-row nav-row">
-        <button className="btn btn-secondary btn-lg" onClick={() => goTo(index - 1)} disabled={index === 0}>← Previous question <kbd>Alt+P</kbd></button>
-        <button className="btn btn-secondary btn-lg" onClick={() => goTo(index + 1)} disabled={index >= questions.length - 1}>Next question → <kbd>Alt+N</kbd></button>
-        <button className="btn btn-primary btn-lg" onClick={openSubmit}>Submit examination <kbd>Alt+S</kbd></button>
+      <div className="nav-row">
+        <button className="btn btn-secondary btn-lg" onClick={() => goTo(index - 1)} disabled={index === 0}>
+          <ChevronLeft aria-hidden="true" /> Previous question <kbd>Alt+P</kbd>
+        </button>
+        {!isLast ? (
+          <button className="btn btn-primary btn-lg" onClick={() => goTo(index + 1)}>
+            Next question <ChevronRight aria-hidden="true" /> <kbd>Alt+N</kbd>
+          </button>
+        ) : (
+          <button className="btn btn-secondary btn-lg" disabled>
+            Next question <ChevronRight aria-hidden="true" />
+          </button>
+        )}
+        <button className={`btn ${isLast ? "btn-primary" : "btn-secondary"} btn-lg`} onClick={openSubmit}>
+          <Send aria-hidden="true" /> Submit examination <kbd>Alt+S</kbd>
+        </button>
       </div>
 
-      {!showSubmit && commandBar}
-
       <details className="card" open={showHelp} onToggle={(e) => setShowHelp((e.target as HTMLDetailsElement).open)}>
-        <summary>Voice commands and keyboard shortcuts</summary>
+        <summary><HelpCircle aria-hidden="true" /> Voice commands and keyboard shortcuts</summary>
         <table className="help-table">
           <thead><tr><th scope="col">Say</th><th scope="col">What it does</th><th scope="col">Key</th></tr></thead>
           <tbody>
             {COMMAND_HELP.map((c) => (
               <tr key={c.say}><td>“{c.say}”</td><td>{c.does}</td><td>{c.key && <kbd>{c.key}</kbd>}</td></tr>
             ))}
-            <tr><td colSpan={2}>Move to the Command box / speak a command with the browser</td><td><kbd>Alt+K</kbd> / <kbd>Alt+V</kbd></td></tr>
+            <tr><td colSpan={2}>Go to the voice command box / speak a command with the browser</td><td><kbd>Alt+K</kbd> / <kbd>Alt+V</kbd></td></tr>
           </tbody>
         </table>
-        <p className="hint">Command phrases are recognised in English and Hindi. Every command also has a button and a shortcut.</p>
+        <p className="hint">Command phrases work in English and Hindi. Every command also has a button and a keyboard shortcut.</p>
       </details>
+
+      {!showSubmit && commandBar}
 
       {showSubmit && (
         <div className="modal-backdrop">
           <div className="modal" role="alertdialog" aria-modal="true" aria-labelledby="submit-h" aria-describedby="submit-desc">
             <h2 id="submit-h">Submit examination?</h2>
             <div id="submit-desc">
-              <p>{summarySentence()}</p>
+              <p className="progress-pill"><CheckCircle2 aria-hidden="true" /> {summarySentence()}</p>
               {summary.drafts.length > 0 && <p>Unconfirmed answers will be submitted as they are now.</p>}
               <p><strong>After submitting you cannot change any answer.</strong></p>
             </div>
             <div className="button-row">
               <button className="btn btn-primary btn-lg" autoFocus onClick={() => doSubmit()} disabled={submitting}>
-                {submitting ? "Submitting…" : "Yes, submit my examination"}
+                <Send aria-hidden="true" /> {submitting ? "Submitting…" : "Yes, submit my examination"}
               </button>
               <button className="btn btn-secondary btn-lg" onClick={() => runCommand("cancel")}>No, go back</button>
             </div>
-            <p className="hint">Or say “confirm submission” / “cancel” in the Command box below.</p>
+            <p className="hint">Or say “confirm submission” or “cancel” in the voice command box below.</p>
             {commandBar}
           </div>
         </div>
       )}
-      <SentenceCount text={text} />
     </section>
   );
 }
@@ -837,5 +912,5 @@ function SentenceCount({ text }: { text: string }) {
   if (!text.trim()) return null;
   const n = splitSentences(text).length;
   const words = text.trim().split(/\s+/).length;
-  return <p className="hint">{words} words · {n} sentence{n === 1 ? "" : "s"}</p>;
+  return <p className="word-count">{words} words · {n} sentence{n === 1 ? "" : "s"}</p>;
 }

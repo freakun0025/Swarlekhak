@@ -2,11 +2,12 @@ import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, type User } from "../lib/api";
 import { useApp } from "../lib/app-context";
+import { ClipboardList, GraduationCap, Languages, LogIn } from "lucide-react";
 
 const DEMO = [
-  { username: "student", label: "Demo student (English)" },
-  { username: "student2", label: "Demo student (Hindi)" },
-  { username: "examiner", label: "Demo examiner" },
+  { username: "student", label: "Demo student (English)", hint: "Take an exam or study, in English", Icon: GraduationCap },
+  { username: "student2", label: "Demo student (Hindi)", hint: "Hindi paper and Hindi voice", Icon: Languages },
+  { username: "examiner", label: "Demo examiner", hint: "Create papers and review answers", Icon: ClipboardList },
 ];
 
 export default function LoginPage() {
@@ -47,14 +48,17 @@ export default function LoginPage() {
 
       <div className="card">
         <h2>Try the demo</h2>
-        <p>All demo accounts use the password <strong>swar2026</strong>.</p>
-        <div className="button-stack">
+        <p>Choose who you are. No typing needed.</p>
+        <div className="role-grid">
           {DEMO.map((d) => (
-            <button key={d.username} className="btn btn-primary btn-lg" disabled={busy} onClick={() => login(d.username, "swar2026")}>
-              Sign in as {d.label}
+            <button key={d.username} className="role-btn" disabled={busy} onClick={() => login(d.username, "swar2026")}>
+              <span className="icon-badge" aria-hidden="true"><d.Icon /></span>
+              <strong>Sign in as {d.label}</strong>
+              <span className="hint">{d.hint}</span>
             </button>
           ))}
         </div>
+        <p className="hint">Demo password for all accounts: <strong>swar2026</strong></p>
       </div>
 
       <form className="card" onSubmit={onSubmit} aria-labelledby="signin-h">
@@ -64,7 +68,7 @@ export default function LoginPage() {
         <label htmlFor="password">Password</label>
         <input id="password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
         {error && <p className="error" role="alert">{error}</p>}
-        <button className="btn btn-primary btn-lg" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+        <button className="btn btn-primary btn-lg" disabled={busy}><LogIn aria-hidden="true" /> {busy ? "Signing in…" : "Sign in"}</button>
       </form>
       <p><Link to="/wispr">How to set up Wispr Flow for dictation</Link></p>
     </section>

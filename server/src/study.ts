@@ -1,7 +1,7 @@
 // Study Mode API: the only place SwarLekhak uses generative AI.
 import { Router } from "express";
 import multer from "multer";
-import Anthropic from "@anthropic-ai/sdk";
+import { AiError, provider, type ChatMsg } from "./ai.js";
 import { db } from "./db.js";
 import { requireUser } from "./auth.js";
 import { activeAttemptFor } from "./exam.js";
@@ -20,9 +20,6 @@ CREATE TABLE IF NOT EXISTS study_documents (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );`);
 
-const MODEL = process.env.ANTHROPIC_MODEL || "claude-opus-5-5";
-const EFFORT = (process.env.ANTHROPIC_EFFORT || "low") as "low" | "medium" | "high";
-const client = process.env.ANTHROPIC_API_KEY ? new Anthropic() : null;
 
 const ALLOWED_MIME = new Set(["application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp"]);
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024 } });
@@ -38,8 +35,8 @@ studyRouter.use((req, res, next) => {
   next();
 });
 
-studyRouter.get("/study/status", (_req, res) => {
-  res.json({ aiConfigured: Boolean(client), model: client ? MODEL : null });
+studyRouter.get("/study/status", async (_req, res) => {
+  res.json({ aiConfigured: Boolean(provider), provider: provider?.name ?? null, model: provider ? await provider.model() : null });
 });
 
 studyRouter.post("/study/documents", upload.single("file"), (req, res) => {
@@ -69,12 +66,10 @@ How to reply:
 - If the student asks you to write answers for a live graded examination, decline and offer to help them learn the topic instead.`;
 }
 
-type ChatMsg = { role: "user" | "assistant"; content: string };
-
 studyRouter.post("/study/chat", async (req, res) => {
-  if (!client) {
+  if (!provider) {
     return res.status(503).json({
-      error: "Study Mode's AI is not configured on this server. The administrator needs to set ANTHROPIC_API_KEY.",
+      error: "Study Mode's AI is not configured on this server. The administrator needs to set GEMINI_API_KEY (free) or ANTHROPIC_API_KEY.",
     });
   }
   const body = req.body ?? {};
@@ -89,77 +84,27 @@ studyRouter.post("/study/chat", async (req, res) => {
         typeof (m as ChatMsg).content === "string" &&
         (m as ChatMsg).content.trim().length > 0,
     )
-    .slice(-30);
+    .slice(-30)
+    .map((m) => ({ role: m.role, content: m.content.slice(0, 20000) }));
+  while (messages.length && messages[0].role !== "user") messages.shift();
   if (messages.length === 0 || messages[messages.length - 1].role !== "user") {
     return res.status(400).json({ error: "Ask a question first." });
   }
-  while (messages.length && messages[0].role !== "user") messages.shift();
 
-  const apiMessages: Anthropic.Beta.BetaMessageParam[] = messages.map((m) => ({
-    role: m.role,
-    content: m.content.slice(0, 20000),
-  }));
-
+  let attachment;
   if (body.documentId) {
     const doc = db
       .prepare("SELECT name, mime, data FROM study_documents WHERE id = ? AND user_id = ?")
       .get(Number(body.documentId), req.user!.id) as { name: string; mime: string; data: Uint8Array } | undefined;
     if (!doc) return res.status(404).json({ error: "The attached document was not found. Please upload it again." });
-    const data = Buffer.from(doc.data).toString("base64");
-    const attachment: Anthropic.Beta.BetaContentBlockParam =
-      doc.mime === "application/pdf"
-        ? {
-            type: "document",
-            source: { type: "base64", media_type: "application/pdf", data },
-            title: doc.name,
-            cache_control: { type: "ephemeral" },
-          }
-        : {
-            type: "image",
-            source: {
-              type: "base64",
-              media_type: doc.mime as "image/png" | "image/jpeg" | "image/gif" | "image/webp",
-              data,
-            },
-            cache_control: { type: "ephemeral" },
-          };
-    const first = apiMessages[0];
-    first.content = [attachment, { type: "text", text: `(Attached file: ${doc.name})\n\n${first.content as string}` }];
+    attachment = { name: doc.name, mime: doc.mime, data: Buffer.from(doc.data) };
   }
 
   try {
-    const response = await client.beta.messages.create({
-      model: MODEL,
-      max_tokens: 8000,
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      output_config: { effort: EFFORT },
-      system: systemPrompt(language),
-      messages: apiMessages,
-    });
-    if (response.stop_reason === "refusal") {
-      return res.json({
-        reply: "Sorry, I can't help with that request. Try asking about the topic in a different way.",
-        refused: true,
-      });
-    }
-    const reply = response.content
-      .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text")
-      .map((b) => b.text)
-      .join("\n")
-      .trim();
-    res.json({ reply: reply || "I didn't get a reply. Please ask again.", truncated: response.stop_reason === "max_tokens" });
+    res.json(await provider.generate(systemPrompt(language), messages, attachment));
   } catch (error) {
+    if (error instanceof AiError) return res.status(error.status).json({ error: error.message });
     console.error("Study chat error:", error);
-    if (error instanceof Anthropic.AuthenticationError) {
-      return res.status(502).json({ error: "The AI service rejected the server's API key." });
-    } else if (error instanceof Anthropic.RateLimitError) {
-      return res.status(429).json({ error: "The AI service is busy. Please wait a moment and try again." });
-    } else if (error instanceof Anthropic.BadRequestError) {
-      return res.status(400).json({ error: "The AI service could not process this request (the file may be too large or unreadable)." });
-    } else if (error instanceof Anthropic.APIError) {
-      return res.status(502).json({ error: "The AI service had a problem. Please try again." });
-    }
-    return res.status(500).json({ error: "Something went wrong. Please try again." });
+    res.status(500).json({ error: "Something went wrong. Please try again." });
   }
 });

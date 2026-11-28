@@ -52,7 +52,7 @@ Students who rely on human scribes face real barriers. Finding a scribe is hard.
 - Quick actions: *Explain simply*, *Summarise* (PDF), *Quiz me* (one question at a time), *Make practice questions*, *Describe the diagram / image*.
 - Upload a **PDF** to ask questions about it. Upload an **image** to get a description written for students who can't see it.
 - Replies come in the student's chosen language, written as plain sentences that read well aloud. They are read aloud automatically, with Listen and Stop controls.
-- Powered by Claude (`claude-opus-5-5`) through the official Anthropic SDK, with server-side refusal fallback enabled.
+- Powered by **Google Gemini (free tier available)** or **Anthropic Claude**, whichever key the server has. With Gemini, the server asks Google which models the key can use and picks the newest stable Flash model (or set `GEMINI_MODEL`). With Claude, it uses `claude-opus-5-5` with server-side refusal fallback.
 
 ### Voice commands, and how to give them
 Commands can be given in three ways, so no single input method is required:
@@ -63,6 +63,12 @@ Commands can be given in three ways, so no single input method is required:
 Commands are recognised in **English and Hindi**, including common transliterations such as "नेक्स्ट". Commands the app doesn't recognise are never guessed. The app says what it heard and asks the student to repeat.
 
 ### Accessibility
+- **"What helps you?" setup** at first sign-in, with one-tap profiles for low vision, screen-reader users, dyslexia and limited hand movement. Profiles can be combined and fine-tuned in Settings.
+- **Accessibility toolbar on every page:** text size −/+, colour theme, easy-reading mode, and Stop audio.
+- **Reading fonts:** Atkinson Hyperlegible (Braille Institute, for low vision) by default, OpenDyslexic, or the device font. An optional **extra spacing** mode applies the WCAG 1.4.12 letter, word and line spacing.
+- **Four themes:** light, soft cream (reduces glare), dark, and high contrast (yellow on black). Body text targets 7:1 contrast.
+- **Guided exam screen:** a Listen → Speak → Check → Confirm step tracker, a plain-language "what to do now" hint, two big main actions, correction tools grouped under *Fix my answer*, and a compact voice-command dock that stays on screen.
+- **Icons are SVGs hidden from screen readers.** Emoji are not used in labels, because screen readers read them aloud.
 - Large text (adjustable from 100% to 200%) and large touch targets.
 - Light, dark and **high-contrast** (yellow on black) themes.
 - Strong focus indicators, and a skip link.
@@ -89,7 +95,7 @@ Commands are recognised in **English and Hindi**, including common transliterati
 | Answer dictation (primary) | Wispr Flow | Wispr Flow says it supports 100+ languages with automatic language detection. Configure languages in Wispr Flow. |
 | Answer dictation (fallback) | Browser Web Speech API | Depends on the browser (best in Chrome and Edge). Uses the student's chosen answer language. |
 | Reading questions and answers aloud | Browser `speechSynthesis` | Depends on the voices installed on the device. **Settings → What this device supports** lists, language by language, whether a voice is available. |
-| Study Mode replies | Claude | Replies in the selected language, and mirrors mixed-language questions (e.g. Hindi plus English). |
+| Study Mode replies | Gemini or Claude | Replies in the selected language, and mirrors mixed-language questions (e.g. Hindi plus English). |
 | Voice command phrases | SwarLekhak | English and Hindi. Buttons and shortcuts work whatever language the student uses. |
 | Interface text | SwarLekhak | English only for now (see Limitations). |
 
@@ -101,7 +107,7 @@ Commands are recognised in **English and Hindi**, including common transliterati
 Browser (React + TypeScript, Vite)                     Server (Node 22 + Express + TypeScript)
  ├─ Exam room: TTS, commands, autosave  ── /api ──►  ├─ auth.ts     cookie sessions, scrypt passwords
  ├─ Study: chat, PDF/image upload                    ├─ exam.ts     attempts, autosave, confirm, submit (NO AI)
- ├─ Settings / Wispr guide / Examiner                ├─ study.ts    Claude Messages API (Study Mode only)
+ ├─ Settings / Wispr guide / Examiner                ├─ study.ts    Study Mode; ai.ts calls Gemini/Claude
  └─ speechSynthesis + Web Speech (fallback)          ├─ admin.ts    exam creation, review with revisions
                                                      └─ SQLite (node:sqlite) users, sessions, exams, questions,
                                                         attempts, answers, answer_revisions, study_documents
@@ -113,7 +119,7 @@ It runs as a single container: Express serves the built frontend and the API. Th
 
 ### Docker (recommended)
 ```bash
-cp .env.example .env    # add ANTHROPIC_API_KEY to enable Study Mode (Exam Mode works without it)
+cp .env.example .env    # add GEMINI_API_KEY (free) or ANTHROPIC_API_KEY to enable Study Mode (Exam Mode works without it)
 docker compose up --build
 # open http://localhost:8080
 ```
@@ -129,7 +135,10 @@ For development, run `npm run dev:server` and `npm run dev:client` together. Vit
 ### Environment variables
 | Variable | Default | Purpose |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | – | Enables Study Mode. Without it, Study Mode shows a clear "not configured" message. |
+| `GEMINI_API_KEY` | – | Enables Study Mode with Google Gemini. Get a free key at https://aistudio.google.com/apikey |
+| `GEMINI_MODEL` | auto | Optional. Fixes a Gemini model instead of auto-picking the newest stable Flash model |
+| `ANTHROPIC_API_KEY` | – | Enables Study Mode with Claude (paid). Without any AI key, Study Mode shows a clear "not configured" message. |
+| `STUDY_AI_PROVIDER` | auto | `gemini` or `claude` when both keys are set (default: Gemini) |
 | `ANTHROPIC_MODEL` | `claude-opus-5-5` | Model used for Study Mode |
 | `ANTHROPIC_EFFORT` | `low` | Response depth/latency trade-off for Study replies |
 | `PORT` | `8080` | HTTP port |
@@ -143,9 +152,9 @@ Demo users and three sample papers are added automatically when the database is 
 |---|---|---|
 | Unit | `npm run test:unit` | Command parsing (English, Hindi, transliterated), sentence detection across scripts, and the exam-integrity guard |
 | End-to-end | `BASE_URL=http://localhost:8080 npm run test:e2e` | 17 steps in real Chromium. Wispr-style dictation is simulated by inserting whole phrases into the focused field, and speech output is recorded so the test can check what is spoken and in which language. Covers the full exam flow, revision history, Hindi question read-out, mixed-language answers, and the Study Mode lock. |
-| Study (mock) | `npm run test:study-mock` | Runs Study Mode against a **local mock** of the Claude API (app started with `ANTHROPIC_BASE_URL=http://localhost:8097`). Checks the request shape (model, fallbacks, PDF document block, image block), read-aloud in the chosen language, and file-type validation. Does **not** test model quality. |
+| Study (mock) | `npm run test:study-mock` | Runs Study Mode against a **local mock** of the Gemini API (`MOCK_PROVIDER=gemini`, app started with `GEMINI_API_KEY=test GEMINI_BASE_URL=http://localhost:8097`) or the Claude API (`ANTHROPIC_BASE_URL=…`). Checks model selection, the request shape (system prompt, PDF and image parts), read-aloud in the chosen language, and file-type validation. Does **not** test model quality. |
 
-Live deployment (https://swarlekhak.onrender.com, 28 Nov 2026): health check OK and **E2E 17/17** against the live site. Local results (Docker image, fresh containers): unit **5/5 + integrity 1/1**; E2E **17/17, 4 consecutive runs**; Study mock **4/4**; axe **0 violations**. Testing found and fixed two real bugs: *undo* could skip the student's latest typed edit, and undoing back to the confirmed text didn't restore the "confirmed" state.
+Live deployment (https://swarlekhak.onrender.com, 28 Nov 2026): health check OK and **E2E 17/17** against the live site. Local results (Docker image, fresh containers): unit **5/5 + integrity 1/1**; E2E **17/17, 4 consecutive runs**; Study mock **4/4 for Gemini and 4/4 for Claude**; axe **0 violations** across 11 page/theme combinations (all four themes on the exam screen). Testing found and fixed two real bugs: *undo* could skip the student's latest typed edit, and undoing back to the confirmed text didn't restore the "confirmed" state.
 
 Not covered by automated tests: real Wispr Flow (a desktop/mobile app; verify by hand on a Mac or Windows machine), real TTS audio output, and real Claude responses (until the deployment has an API key).
 

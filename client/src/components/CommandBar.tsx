@@ -1,4 +1,5 @@
 import { forwardRef, useImperativeHandle, useRef, useState } from "react";
+import { Mic, MessageSquare } from "lucide-react";
 import { listenOnce, recognitionSupported } from "../lib/speech";
 
 type Props = {
@@ -58,18 +59,18 @@ const CommandBar = forwardRef<CommandBarHandle, Props>(function CommandBar({ onC
   useImperativeHandle(ref, () => ({ focus: () => inputRef.current?.focus(), listen }));
 
   return (
-    <div className="command-bar" role="group" aria-label="Voice command controls">
-      <label id="cmd-label" htmlFor="command-box">
-        Voice command <span className="hint">(dictate here with Wispr Flow, or type and press Enter)</span>
-      </label>
+    <div className="voice-dock" role="group" aria-label="Voice command controls">
       <div className="row">
+        <label id="cmd-label" htmlFor="command-box">
+          <MessageSquare aria-hidden="true" /> Voice command
+        </label>
         <input
           id="command-box"
           ref={inputRef}
           value={value}
           autoComplete="off"
           spellCheck={false}
-          placeholder="e.g. “Repeat question”, “Read my answer”, “Next question”"
+          placeholder="Dictate or type, e.g. “Next question”"
           aria-describedby="cmd-help"
           onChange={(e) => {
             const prev = value;
@@ -89,12 +90,13 @@ const CommandBar = forwardRef<CommandBarHandle, Props>(function CommandBar({ onC
             }
           }}
         />
-        <button type="button" className={`btn ${listening ? "btn-danger" : "btn-secondary"}`} onClick={listen} aria-pressed={listening}>
-          {listening ? "● Listening… (press to stop)" : "🎤 Speak a command"}
+        <button type="button" className={`btn ${listening ? "btn-danger" : "btn-primary"}`} onClick={listen} aria-pressed={listening}>
+          <Mic aria-hidden="true" /> {listening ? "Listening… press to stop" : "Speak a command"} <kbd>Alt+V</kbd>
         </button>
       </div>
-      <p id="cmd-help" className="hint">
-        “Speak a command” uses your browser’s built-in speech recognition (a fallback — not Wispr Flow). Say “help” to hear all commands.
+      <p id="cmd-help" className="sr-only">
+        Dictate a command here with Wispr Flow, or type it and press Enter. It runs automatically. “Speak a command” uses your
+        browser’s built-in speech recognition, a fallback that is not Wispr Flow. Say “help” to hear all commands.
       </p>
       {interim && <p className="interim" aria-live="off">Hearing: {interim}</p>}
     </div>

@@ -4,16 +4,17 @@ import { api, ApiError } from "../lib/api";
 import { useApp } from "../lib/app-context";
 import { LANGUAGES } from "../lib/languages";
 import { listenOnce, recognitionSupported } from "../lib/speech";
+import { BookOpen, FileText, Image as ImageIcon, ListChecks, Mic, Send, Sparkles, Square, Trash2, User as UserIcon, Volume2, type LucideIcon } from "lucide-react";
 
 type Msg = { role: "user" | "assistant"; content: string };
 type Doc = { id: number; name: string; mime: string };
 
-const ACTIONS: Array<{ label: string; prompt: (doc: Doc | null) => string; needsDoc?: "any" | "image" }> = [
-  { label: "Explain simply", prompt: (d) => (d ? "Explain the main ideas of the attached file in simple words, step by step." : "") },
-  { label: "Summarise", prompt: () => "Summarise the attached document in short, simple points I can listen to.", needsDoc: "any" },
-  { label: "Quiz me", prompt: (d) => (d ? "Quiz me on the attached material. Ask me one question at a time and wait for my answer." : "") },
-  { label: "Make practice questions", prompt: (d) => (d ? "Make 5 practice questions with answers from the attached material." : "") },
-  { label: "Describe the diagram / image", prompt: () => "Describe this diagram or image in detail for a student who cannot see it.", needsDoc: "image" },
+const ACTIONS: Array<{ label: string; icon: LucideIcon; prompt: (doc: Doc | null) => string; needsDoc?: "any" | "image" }> = [
+  { label: "Explain simply", icon: Sparkles, prompt: (d) => (d ? "Explain the main ideas of the attached file in simple words, step by step." : "") },
+  { label: "Summarise", icon: FileText, prompt: () => "Summarise the attached document in short, simple points I can listen to.", needsDoc: "any" },
+  { label: "Quiz me", icon: ListChecks, prompt: (d) => (d ? "Quiz me on the attached material. Ask me one question at a time and wait for my answer." : "") },
+  { label: "Make practice questions", icon: BookOpen, prompt: (d) => (d ? "Make 5 practice questions with answers from the attached material." : "") },
+  { label: "Describe the diagram / image", icon: ImageIcon, prompt: () => "Describe this diagram or image in detail for a student who cannot see it.", needsDoc: "image" },
 ];
 
 export default function StudyPage() {
@@ -27,6 +28,7 @@ export default function StudyPage() {
   const [error, setError] = useState("");
   const [locked, setLocked] = useState("");
   const [aiConfigured, setAiConfigured] = useState<boolean | null>(null);
+  const [aiProvider, setAiProvider] = useState<string | null>(null);
   const [autoRead, setAutoRead] = useState(true);
   const [listening, setListening] = useState(false);
   const [interim, setInterim] = useState("");
@@ -34,8 +36,11 @@ export default function StudyPage() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    api<{ aiConfigured: boolean }>("/study/status")
-      .then((r) => setAiConfigured(r.aiConfigured))
+    api<{ aiConfigured: boolean; provider: string | null }>("/study/status")
+      .then((r) => {
+        setAiConfigured(r.aiConfigured);
+        setAiProvider(r.provider);
+      })
       .catch((e) => {
         if (e instanceof ApiError && e.status === 423) setLocked(e.message);
         else setError(e.message);
@@ -132,7 +137,13 @@ export default function StudyPage() {
       <p className="lead">Your AI study companion. Ask by voice or text. Replies are read aloud.</p>
       {aiConfigured === false && (
         <p className="callout warn" role="alert">
-          The AI study companion is not configured on this server (missing API key). Exam Mode still works fully.
+          The AI study companion is not switched on for this server yet (no AI key). Exam Mode works fully.
+        </p>
+      )}
+      {aiConfigured && (
+        <p className="hint">
+          Answers come from {aiProvider === "gemini" ? "Google Gemini" : "Anthropic Claude"}. AI can make mistakes, so check important facts.
+          Don’t upload personal or private documents.
         </p>
       )}
 
@@ -157,7 +168,7 @@ export default function StudyPage() {
             )}
           </div>
         </div>
-        <div className="button-row" role="group" aria-label="Quick actions">
+        <div className="quick-actions" role="group" aria-label="Quick actions">
           {ACTIONS.map((a) => {
             const disabled = busy || (a.needsDoc === "any" && !doc) || (a.needsDoc === "image" && !doc?.mime.startsWith("image/"));
             return (
@@ -171,7 +182,7 @@ export default function StudyPage() {
                     announce(`Say or type the topic for ${a.label}, then press Ask.`);
                   }
                 }}>
-                {a.label}
+                <a.icon aria-hidden="true" /> {a.label}
               </button>
             );
           })}
@@ -184,12 +195,12 @@ export default function StudyPage() {
       <ol className="chat" aria-label="Conversation">
         {messages.map((m, i) => (
           <li key={i} className={`bubble ${m.role}`}>
-            <p className="who">{m.role === "user" ? "You" : "Study companion"}</p>
+            <p className="who">{m.role === "user" ? <><UserIcon aria-hidden="true" /> You</> : <><Sparkles aria-hidden="true" /> Study companion</>}</p>
             <div className="bubble-text" lang={m.role === "assistant" ? lang : undefined}>{m.content}</div>
             {m.role === "assistant" && (
               <div className="button-row">
-                <button className="btn btn-small" onClick={() => readAloud(m.content, lang)}>🔊 Listen</button>
-                <button className="btn btn-small" onClick={stop}>■ Stop</button>
+                <button className="btn btn-small" onClick={() => readAloud(m.content, lang)}><Volume2 aria-hidden="true" /> Listen</button>
+                <button className="btn btn-small" onClick={stop}><Square aria-hidden="true" /> Stop</button>
               </div>
             )}
           </li>
@@ -203,17 +214,17 @@ export default function StudyPage() {
         <label htmlFor="study-input">Your question <span className="hint">(dictate with Wispr Flow, or type)</span></label>
         <textarea id="study-input" ref={inputRef} rows={3} value={input} onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(input); } }} />
-        {listening && <p className="interim">🎤 Listening (browser fallback)… {interim}</p>}
+        {listening && <p className="interim"><Mic aria-hidden="true" /> Listening (browser dictation)… {interim}</p>}
         <div className="button-row">
-          <button className="btn btn-primary btn-lg" disabled={busy || !input.trim()}>{busy ? "Thinking…" : "Ask"}</button>
+          <button className="btn btn-primary btn-lg" disabled={busy || !input.trim()}><Send aria-hidden="true" /> {busy ? "Thinking…" : "Ask"}</button>
           <button type="button" className={`btn ${listening ? "btn-danger" : "btn-secondary"} btn-lg`} onClick={browserListen} aria-pressed={listening}>
-            🎤 Ask by voice (browser fallback)
+            <Mic aria-hidden="true" /> Ask by voice (browser dictation)
           </button>
           {messages.length > 0 && (
-            <button type="button" className="btn btn-secondary" onClick={() => { setMessages([]); announce("Conversation cleared."); }}>Clear conversation</button>
+            <button type="button" className="btn btn-secondary" onClick={() => { setMessages([]); announce("Conversation cleared."); }}><Trash2 aria-hidden="true" /> Clear conversation</button>
           )}
         </div>
-        <p className="hint">Press Enter to ask; Shift+Enter for a new line. Settings speech rate: {settings.speechRate}×.</p>
+        <p className="hint">Press Enter to ask; Shift+Enter for a new line.</p>
       </form>
     </section>
   );

@@ -2,6 +2,9 @@ import { useEffect, useRef } from "react";
 import { BrowserRouter, Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { AppProvider, useApp } from "./lib/app-context";
 import { api } from "./lib/api";
+import { BookOpen, ClipboardList, GraduationCap, Home, LogOut, Mic, Settings as SettingsIcon } from "lucide-react";
+import A11yToolbar from "./components/A11yToolbar";
+import ProfilePicker from "./components/ProfilePicker";
 import LoginPage from "./pages/LoginPage";
 import HomePage from "./pages/HomePage";
 import ExamListPage from "./pages/ExamListPage";
@@ -26,7 +29,7 @@ function LiveRegion() {
 }
 
 function Shell() {
-  const { user, setUser, loadingUser, stop, liveMessage } = useApp();
+  const { user, setUser, loadingUser, stop, liveMessage, settings } = useApp();
   const navigate = useNavigate();
   const location = useLocation();
   const mainRef = useRef<HTMLElement>(null);
@@ -62,29 +65,30 @@ function Shell() {
         Skip to main content
       </a>
       <header className="site-header">
-        <Link to="/" className="brand" aria-label="SwarLekhak home">
-          <span aria-hidden="true">🎙️</span> SwarLekhak
-        </Link>
+        <div className="header-top">
+          <Link to="/" className="brand" aria-label="SwarLekhak home">
+            <span className="brand-mark" aria-hidden="true"><Mic /></span>
+            <span>SwarLekhak</span>
+          </Link>
+          <A11yToolbar />
+        </div>
         {user && (
           <nav aria-label="Main">
             <ul>
-              <li><NavLink to="/" end>Home</NavLink></li>
-              {user.role === "student" && <li><NavLink to="/exams">Exam Mode</NavLink></li>}
-              {user.role === "student" && <li><NavLink to="/study">Study Mode</NavLink></li>}
-              {user.role === "examiner" && <li><NavLink to="/admin">Manage exams</NavLink></li>}
-              <li><NavLink to="/wispr">Wispr Flow guide</NavLink></li>
-              <li><NavLink to="/settings">Settings</NavLink></li>
-              <li><button className="link-button" onClick={logout}>Sign out</button></li>
+              <li><NavLink to="/" end><Home aria-hidden="true" />Home</NavLink></li>
+              {user.role === "student" && <li><NavLink to="/exams"><GraduationCap aria-hidden="true" />Exam Mode</NavLink></li>}
+              {user.role === "student" && <li><NavLink to="/study"><BookOpen aria-hidden="true" />Study Mode</NavLink></li>}
+              {user.role === "examiner" && <li><NavLink to="/admin"><ClipboardList aria-hidden="true" />Manage exams</NavLink></li>}
+              <li><NavLink to="/wispr"><Mic aria-hidden="true" />Wispr Flow guide</NavLink></li>
+              <li><NavLink to="/settings"><SettingsIcon aria-hidden="true" />Settings</NavLink></li>
+              <li><button className="nav-button" onClick={logout}><LogOut aria-hidden="true" />Sign out</button></li>
             </ul>
           </nav>
         )}
-        <button className="stop-btn" onClick={stop} aria-label="Stop speaking (Escape key)">
-          ■ Stop audio
-        </button>
       </header>
       {liveMessage.text && (
         <div className="announce-bar" aria-hidden="true">
-          {liveMessage.text}
+          <span className="announce-label">Spoken:</span> {liveMessage.text}
         </div>
       )}
       <main id="main" ref={mainRef}>
@@ -94,6 +98,8 @@ function Shell() {
               <Route path="/wispr" element={<WisprGuidePage />} />
               <Route path="*" element={<LoginPage />} />
             </>
+          ) : user.role === "student" && !settings.profileChosen ? (
+            <Route path="*" element={<WelcomeSetup />} />
           ) : (
             <>
               <Route path="/" element={<HomePage />} />
@@ -110,6 +116,17 @@ function Shell() {
       </main>
       <LiveRegion />
     </>
+  );
+}
+
+function WelcomeSetup() {
+  const { user } = useApp();
+  return (
+    <section className="narrow">
+      <h1>Welcome, {user?.display_name}</h1>
+      <p className="lead">Let’s set SwarLekhak up for you. This takes ten seconds, and you can change it any time in Settings.</p>
+      <ProfilePicker />
+    </section>
   );
 }
 

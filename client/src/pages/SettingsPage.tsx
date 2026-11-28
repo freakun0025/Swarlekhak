@@ -3,6 +3,8 @@ import { api, type User } from "../lib/api";
 import { useApp } from "../lib/app-context";
 import { LANGUAGES, languageName } from "../lib/languages";
 import { loadVoices, recognitionSupported, voicesFor } from "../lib/speech";
+import { Volume2 } from "lucide-react";
+import ProfilePicker from "../components/ProfilePicker";
 
 const SAMPLE: Record<string, string> = {
   hi: "नमस्ते, मैं स्वरलेखक हूँ।",
@@ -48,6 +50,11 @@ export default function SettingsPage() {
       <h1>Settings</h1>
 
       <div className="card">
+        <ProfilePicker compact />
+        <p className="hint">Tip: you can also change text size, colours and the easy-reading font from the bar at the top of every page.</p>
+      </div>
+
+      <div className="card">
         <h2>Language</h2>
         <label htmlFor="pref-lang">My preferred language (for answers and Study Mode)</label>
         <select id="pref-lang" value={lang} onChange={(e) => saveLang(e.target.value)}>
@@ -69,7 +76,7 @@ export default function SettingsPage() {
             install the language in Google Text-to-speech; Chrome on desktop also offers Google voices for many languages.
           </p>
         )}
-        <button className="btn btn-secondary" onClick={() => readAloud(sample, lang)}>🔊 Test voice</button>
+        <button className="btn btn-secondary" onClick={() => readAloud(sample, lang)}><Volume2 aria-hidden="true" /> Test voice</button>
       </div>
 
       <div className="card">
@@ -98,14 +105,40 @@ export default function SettingsPage() {
         <input id="scale" type="range" min={100} max={200} step={5} value={settings.textScale}
           onChange={(e) => updateSettings({ textScale: Number(e.target.value) })} />
         <fieldset>
-          <legend>Colour theme</legend>
-          {(["light", "dark", "contrast"] as const).map((t) => (
+          <legend>Colours</legend>
+          {([
+            ["light", "Light"],
+            ["soft", "Soft cream (reduces glare; often helps with dyslexia)"],
+            ["dark", "Dark"],
+            ["contrast", "High contrast (yellow on black)"],
+          ] as const).map(([t, label]) => (
             <label key={t} className="checkbox">
               <input type="radio" name="theme" checked={settings.theme === t} onChange={() => updateSettings({ theme: t })} />
-              {t === "light" ? "Light" : t === "dark" ? "Dark" : "High contrast (yellow on black)"}
+              {label}
             </label>
           ))}
         </fieldset>
+        <fieldset>
+          <legend>Reading font</legend>
+          {([
+            ["atkinson", "Atkinson Hyperlegible (designed for low vision)"],
+            ["opendyslexic", "OpenDyslexic (designed for dyslexia)"],
+            ["system", "My device’s standard font"],
+          ] as const).map(([f, label]) => (
+            <label key={f} className="checkbox">
+              <input type="radio" name="font" checked={settings.font === f} onChange={() => updateSettings({ font: f })} />
+              {label}
+            </label>
+          ))}
+        </fieldset>
+        <label className="checkbox">
+          <input type="checkbox" checked={settings.extraSpacing} onChange={(e) => updateSettings({ extraSpacing: e.target.checked })} />
+          Extra space between letters, words and lines
+        </label>
+        <label className="checkbox">
+          <input type="checkbox" checked={settings.showShortcuts} onChange={(e) => updateSettings({ showShortcuts: e.target.checked })} />
+          Show keyboard shortcuts on buttons
+        </label>
       </div>
 
       <div className="card">
