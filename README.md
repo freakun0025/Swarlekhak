@@ -6,7 +6,7 @@
 
 | Submission item | Link |
 |---|---|
-| Live application | _To be added after deployment_ |
+| Live application | **https://swarlekhak.onrender.com** (Render free tier: the first visit after idle can take ~1 minute to wake up) |
 | Video walkthrough | _To be added after recording_ — shot list in [`docs/VIDEO_SCRIPT.md`](docs/VIDEO_SCRIPT.md) |
 | Idea deck | [`docs/SwarLekhak-Idea-Deck.pptx`](docs/SwarLekhak-Idea-Deck.pptx) · [PDF](docs/SwarLekhak-Idea-Deck.pdf) |
 
@@ -145,7 +145,7 @@ Demo users and three sample papers are added automatically when the database is 
 | End-to-end | `BASE_URL=http://localhost:8080 npm run test:e2e` | 17 steps in real Chromium. Wispr-style dictation is simulated by inserting whole phrases into the focused field, and speech output is recorded so the test can check what is spoken and in which language. Covers the full exam flow, revision history, Hindi question read-out, mixed-language answers, and the Study Mode lock. |
 | Study (mock) | `npm run test:study-mock` | Runs Study Mode against a **local mock** of the Claude API (app started with `ANTHROPIC_BASE_URL=http://localhost:8097`). Checks the request shape (model, fallbacks, PDF document block, image block), read-aloud in the chosen language, and file-type validation. Does **not** test model quality. |
 
-Latest local results (Docker image, fresh containers): unit **5/5 + integrity 1/1**; E2E **17/17, 4 consecutive runs**; Study mock **4/4**; axe **0 violations**. Testing found and fixed two real bugs: *undo* could skip the student's latest typed edit, and undoing back to the confirmed text didn't restore the "confirmed" state.
+Live deployment (https://swarlekhak.onrender.com, 28 Nov 2026): health check OK and **E2E 17/17** against the live site. Local results (Docker image, fresh containers): unit **5/5 + integrity 1/1**; E2E **17/17, 4 consecutive runs**; Study mock **4/4**; axe **0 violations**. Testing found and fixed two real bugs: *undo* could skip the student's latest typed edit, and undoing back to the confirmed text didn't restore the "confirmed" state.
 
 Not covered by automated tests: real Wispr Flow (a desktop/mobile app; verify by hand on a Mac or Windows machine), real TTS audio output, and real Claude responses (until the deployment has an API key).
 
@@ -155,6 +155,7 @@ Not covered by automated tests: real Wispr Flow (a desktop/mobile app; verify by
 - **No confidence signal from Wispr Flow.** It only delivers text, so SwarLekhak relies on read-back for verification. The low-confidence check applies only to the browser fallback.
 - **Wispr Flow's own clean-up** (punctuation, filler removal, optional AI features) happens before text reaches SwarLekhak. Institutions should define which Wispr settings are allowed.
 - Exam security is basic: there is no proctoring or lockdown browser, and examiners create papers through a simple form. Next: invigilator dashboard, accommodations (extra time per student), question import, and export of answer scripts to PDF.
+- The live demo runs on Render's free tier, whose disk is temporary: answers saved there are cleared when the service restarts or sleeps, and the demo accounts and papers are recreated automatically. A persistent disk (paid plan) or PostgreSQL fixes this.
 - SQLite in one container suits a pilot. Scaling out would mean moving to PostgreSQL.
 
 ## Repository layout
