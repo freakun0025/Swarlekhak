@@ -1,0 +1,13 @@
+services:
+  swarlekhak:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      # Study Mode needs a Claude API key. Exam Mode works without it.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+    volumes:
+      - swarlekhak-data:/data
+    restart: unless-stopped
+volumes:
+  swarlekhak-data:

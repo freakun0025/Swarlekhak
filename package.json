@@ -1,0 +1,14 @@
+{
+  "name": "swarlekhak",
+  "private": true,
+  "scripts": {
+    "install:all": "cd server && npm ci && cd ../client && npm ci",
+    "build": "cd client && npm run build && cd ../server && npm run build",
+    "start": "cd server && npm start",
+    "dev:server": "cd server && npm run dev",
+    "dev:client": "cd client && npm run dev",
+    "test:unit": "cd client && npx --prefix ../server tsx --test src/lib/*.test.ts && node --test scripts/integrity.test.mjs",
+    "test:e2e": "node e2e/exam-flow.mjs",
+    "test:study-mock": "node e2e/study-flow.mjs"
+  }
+}
